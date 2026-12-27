@@ -40,6 +40,7 @@ When an attack is detected, LiteShield-IoT performs **attack-specific active mit
 
 ```text
 .
+├── requirements.txt          # Python package dependencies for both host and edge gateway
 ├── sensor_normal.py          # Smart-home MQTT normal traffic generator (Class 0)
 ├── attacker_flood.py         # Multi-mode MQTT flooding generator (Class 1)
 ├── attacker_memory.py        # Retained-message broker memory exhaustion generator (Class 2)
@@ -54,7 +55,42 @@ When an attack is detected, LiteShield-IoT performs **attack-specific active mit
 
 ---
 
-## 3. Reproducing the Experiments
+## 3. Installation, Dependencies & Configuration
+
+### 3.1 Raspberry Pi 5 Edge Gateway Setup
+1. **Install Eclipse Mosquitto MQTT Broker and client utilities:**
+   ```bash
+   sudo apt update
+   sudo apt install -y mosquitto mosquitto-clients python3-venv
+   ```
+2. **Configure Mosquitto to listen on LAN port 1883** (for isolated local testbed use):
+   ```bash
+   sudo tee /etc/mosquitto/conf.d/local_testbed.conf << 'EOF'
+   listener 1883 0.0.0.0
+   allow_anonymous true
+   EOF
+   sudo systemctl enable --now mosquitto
+   sudo systemctl restart mosquitto
+   ```
+3. **Create a Python virtual environment and install dependencies:**
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   ```
+   *(On Raspberry Pi 5 OS, `vcgencmd pmic_read_adc` is provided by the system firmware for onboard PMIC power telemetry.)*
+
+### 3.2 Client / Traffic Generator Host Setup
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+Set `export MQTT_BROKER=<PI_IP>` (or pass `--broker <PI_IP>` on the command line) so traffic generators connect to the Raspberry Pi 5 broker.
+
+---
+
+## 4. Reproducing the Experiments
 
 ### Step 1 & 2: Collect 3-Class Host + Network Dataset (540 Windows)
 Set `export MQTT_BROKER=<PI_IP>` on the traffic generator host (or pass `--broker <PI_IP>`):
@@ -102,9 +138,9 @@ python3 generate_plots.py
 
 ---
 
-## 4. Summary of Experimental Results
+## 5. Summary of Experimental Results
 
-### 4.1 Collected 3-Class Telemetry Profile (`dataset.csv`, N = 540)
+### 5.1 Collected 3-Class Telemetry Profile (`dataset.csv`, N = 540)
 
 | Traffic Class | Windows | PMIC Power (W) | Pi 5 CPU (%) | Mosquitto RAM (MB) | RAM Growth (KB/s) | Msg Rate [Min–Max] | Avg Payload (B) | Unique Topics |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -112,7 +148,7 @@ python3 generate_plots.py
 | **1: Energy Attack (Flood)** | 180 | 1.560 ± 0.211 | 1.01% | 8.44 → 8.44 | +0.0 | 88.8 [22–188] | 242.2 | 4.02 |
 | **2: Memory Attack (Retained)** | 180 | 1.550 ± 0.105 | 0.92% | **12.14 → 44.05** | **+182.8** | 27.5 [14–54] | **7,104.8** | **21.72** |
 
-### 4.2 3-Class ML Model Benchmark on Raspberry Pi 5 (`model_metrics.csv`, Chronological 70/30 Split: 375 Train / 165 Test)
+### 5.2 3-Class ML Model Benchmark on Raspberry Pi 5 (`model_metrics.csv`, Chronological 70/30 Split: 375 Train / 165 Test)
 
 | Model | 3-Class Acc | Stage-1 Binary Acc | Macro Precision | Macro Recall | Macro F1 | Binary FPR | Binary FNR | Train (ms) | Avg Inference (ms) | Size (KB) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -123,7 +159,7 @@ python3 generate_plots.py
 
 *Decision Tree (`model_dt.pkl`) matches Random Forest's **98.18% 3-class accuracy** and **0.00% FPR** while executing **54.6× faster** (`0.1067 ms` vs. `5.8209 ms`), training **85× faster** (`1.60 ms`, enabling rapid on-device adaptive retraining), and occupying **86.6× less storage** (`4.56 KB`).*
 
-### 4.3 Live 90s 3-Class Mitigation, Real Power/Memory Overhead & Edge vs. Cloud Latency
+### 5.3 Live 90s 3-Class Mitigation, Real Power/Memory Overhead & Edge vs. Cloud Latency
 
 | Deployment Mode | Mean Infer (ms) | Mean E2E (ms) | P95 E2E (ms) | Pi 5 Power / 90s Energy | Detector CPU / RAM | Attack Dropped (Retained Purged) | Broker RAM (Start → End) | Speedup vs. Cloud |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
